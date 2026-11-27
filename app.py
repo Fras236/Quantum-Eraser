@@ -29,6 +29,7 @@ PAGES = {
     "guide": ("guide.html", "Guide"),
     "generate": ("generate.html", "Pattern Generator"),
     "quantum_eraser": ("quantum_eraser.html", "Experiment Simulation"),
+    "delayed_choice": ("delayed_choice.html", "Delayed-Choice Eraser"),
     "camera": ("camera.html", "Live Camera"),
     "makerspace": ("makerspace.html", "Makerspace"),
 }
