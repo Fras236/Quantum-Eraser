@@ -1,0 +1,482 @@
+{% extends "base.html" %}
+{% block title %}Delayed-Choice Eraser - Quantum Eraser WebTool{% endblock %}
+{% block head %}
+<style>
+  .chip { display:inline-block; width:.8em; height:.8em; border-radius:50%; margin-right:.35em; vertical-align:-.05em; }
+  .filters label { margin-right: .9rem; white-space: nowrap; cursor: pointer; font-size: .92rem; }
+  .views { margin: .4rem 0 .8rem; }
+  .views .btn.active { outline: 2px solid var(--blue); background: #d6e8f7; }
+  .mini-grid { display:grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  @media (max-width: 700px) { .mini-grid { grid-template-columns: 1fr; } }
+  .mini h3 { margin: 0 0 .3rem; font-size: 1rem; }
+  ol.steps li { margin-bottom: .45rem; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Delayed-Choice Quantum Eraser</h1>
+  <p class="lead">Two atoms are excited by a pump pulse and each emits an entangled photon pair. The <em>signal</em> photon goes right through a lens to detector D₀. Its partner, the <em>idler</em>, goes left on a longer path into a network of beam splitters. Where the idler ends up decides whether its signal photon's “which-atom” information is kept (D₃, D₄) or erased (D₁, D₂). That choice happens <strong>after</strong> the signal photon has already landed.</p>
+</div>
+
+<section class="card" aria-labelledby="setup-h">
+  <div class="plot-title">
+    <h2 id="setup-h">Set-up</h2>
+    <span>
+      <button class="btn small" id="pauseBtn" type="button">❚❚ Pause</button>
+      <button class="btn small secondary" id="oneBtn" type="button">Emit 1 pair</button>
+      <button class="btn small secondary" id="resetBtn" type="button">↺ Clear</button>
+      <button class="btn small" id="dlSetup" type="button">⬇ Save image</button>
+    </span>
+  </div>
+  <canvas class="plot" id="setup" width="1100" height="640" role="img"
+    aria-label="Delayed-choice quantum eraser: two atoms excited by pump pulses I1 and I2. Signal photons pass through a lens to detector D0 which scans position x0. Idler photons travel left to beam splitters BS1 and BS2; straight through goes to which-path detectors D3 and D4, reflected light meets at beam splitter BS0 and goes to eraser detectors D1 and D2."></canvas>
+  <p class="hint" id="liveNote" aria-live="polite" style="margin-bottom:0">Watch a pair: the signal photon reaches D₀ first. Its dot stays grey until the slower idler is detected, then takes that detector's colour.</p>
+</section>
+
+<div class="layout">
+  <section class="card" aria-labelledby="ctl-h">
+    <h2 id="ctl-h">Controls</h2>
+    <div class="control">
+      <label for="wavelength">Signal wavelength <output for="wavelength"></output></label>
+      <input type="range" id="wavelength" min="400" max="750" step="1" value="702">
+    </div>
+    <div class="control">
+      <label for="sep">Atom separation d <output for="sep"></output></label>
+      <input type="range" id="sep" min="100" max="600" step="10" value="250">
+    </div>
+    <div class="control">
+      <label for="rate">Pairs per second <output for="rate"></output></label>
+      <input type="range" id="rate" min="0" max="100" step="1" value="60">
+      <p class="hint">At high rates only a few pairs are animated; the rest go straight into the counts.</p>
+    </div>
+    <div class="readouts" aria-live="off">
+      <div class="readout"><div class="k">Pairs</div><div class="v" id="nAll">0</div></div>
+      <div class="readout"><div class="k"><span class="chip" style="background:#4cc9f0"></span>D₁ erased</div><div class="v" id="n1">0</div></div>
+      <div class="readout"><div class="k"><span class="chip" style="background:#f72585"></span>D₂ erased</div><div class="v" id="n2">0</div></div>
+      <div class="readout"><div class="k"><span class="chip" style="background:#ffb703"></span>D₃ atom 1</div><div class="v" id="n3">0</div></div>
+      <div class="readout"><div class="k"><span class="chip" style="background:#80ed99"></span>D₄ atom 2</div><div class="v" id="n4">0</div></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="sort-h">
+    <div class="plot-title">
+      <h2 id="sort-h">D₀ hits, sorted by where the idler went</h2>
+      <span>
+        <button class="btn small" id="dlSorted" type="button">⬇ Save graph</button>
+        <button class="btn small" id="dlCsv" type="button">⬇ CSV</button>
+      </span>
+    </div>
+    <div class="views" role="group" aria-label="Quick views">
+      <button class="btn small secondary view" data-set="1234" type="button">All of D₀</button>
+      <button class="btn small secondary view" data-set="1" type="button">D₁ only</button>
+      <button class="btn small secondary view" data-set="2" type="button">D₂ only</button>
+      <button class="btn small secondary view" data-set="12" type="button">D₁ + D₂</button>
+      <button class="btn small secondary view" data-set="34" type="button">D₃ + D₄</button>
+    </div>
+    <div class="filters" role="group" aria-label="Show coincidences with">
+      <label><input type="checkbox" class="flt" value="1" checked> <span class="chip" style="background:#4cc9f0"></span>D₁</label>
+      <label><input type="checkbox" class="flt" value="2" checked> <span class="chip" style="background:#f72585"></span>D₂</label>
+      <label><input type="checkbox" class="flt" value="3" checked> <span class="chip" style="background:#ffb703"></span>D₃</label>
+      <label><input type="checkbox" class="flt" value="4" checked> <span class="chip" style="background:#80ed99"></span>D₄</label>
+    </div>
+    <canvas class="plot" id="sorted" width="900" height="400" role="img" aria-label="Stacked histogram of D0 positions coloured by idler detector, with predicted pattern"></canvas>
+    <p id="explain" aria-live="polite" style="margin-bottom:0"></p>
+  </section>
+</div>
+
+<section class="card" aria-labelledby="mini-h">
+  <div class="plot-title">
+    <h2 id="mini-h">Coincidence counts for each idler detector</h2>
+    <button class="btn small" id="dlMini" type="button">⬇ Save all four</button>
+  </div>
+  <div class="mini-grid">
+    <div class="mini"><h3><span class="chip" style="background:#4cc9f0"></span>D₀ + D₁ (erased): fringes</h3><canvas class="plot" id="m1" width="560" height="260" role="img" aria-label="D0 hits paired with D1"></canvas></div>
+    <div class="mini"><h3><span class="chip" style="background:#f72585"></span>D₀ + D₂ (erased): anti-fringes</h3><canvas class="plot" id="m2" width="560" height="260" role="img" aria-label="D0 hits paired with D2"></canvas></div>
+    <div class="mini"><h3><span class="chip" style="background:#ffb703"></span>D₀ + D₃ (from atom 1): no fringes</h3><canvas class="plot" id="m3" width="560" height="260" role="img" aria-label="D0 hits paired with D3"></canvas></div>
+    <div class="mini"><h3><span class="chip" style="background:#80ed99"></span>D₀ + D₄ (from atom 2): no fringes</h3><canvas class="plot" id="m4" width="560" height="260" role="img" aria-label="D0 hits paired with D4"></canvas></div>
+  </div>
+</section>
+
+<section class="card prose" aria-labelledby="how-h" style="max-width:none">
+  <h2 id="how-h" style="margin-top:0">How it works</h2>
+  <ol class="steps">
+    <li><strong>Pair creation.</strong> Pump pulses I₁ and I₂ excite atom 1 or atom 2 (separated by <em>d</em>). The excited atom emits two entangled photons: a signal photon heading right and an idler photon heading left.</li>
+    <li><strong>Signal photon.</strong> The lens focuses it onto D₀, which is scanned along x₀ to record where each signal photon lands.</li>
+    <li><strong>Which-path detectors.</strong> Beam splitters BS₁ and BS₂ send half the idlers straight on to D₃ or D₄. An idler at D₃ can only have come from atom 1, and one at D₄ only from atom 2, so for those pairs the path is known.</li>
+    <li><strong>Eraser detectors.</strong> The other half are reflected to BS₀, where paths from both atoms are mixed. An idler at D₁ or D₂ could have come from either atom, so the which-path information is erased.</li>
+    <li><strong>Delayed choice.</strong> The idler's path is longer, so it is detected <em>after</em> its signal photon has already hit D₀. Which group a D₀ hit belongs to is only known later, by matching up pairs (coincidence counting).</li>
+  </ol>
+  <p><strong>The result:</strong> D₀ on its own never shows fringes. Sort its hits by the idler's detector and the D₁ group shows fringes while the D₂ group shows anti-fringes; together they cancel back to the plain pattern. The D₃ and D₄ groups show no fringes. Nothing travels back in time: the fringes are only visible <em>after</em> sorting with information that arrives later, at light speed or slower.</p>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const setup = $('setup'), sctx = setup.getContext('2d');
+  const sorted = $('sorted');
+  const minis = [1, 2, 3, 4].map(i => $('m' + i));
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ---------------------------------------------------------------- detectors (D1..D4)
+  // Each idler detector selects the signal photons whose D0 pattern matches an
+  // analyser at this angle in the shared QE.intensity model.
+  const DET = {
+    1: { name: 'D₁', color: '#4cc9f0', phi: 45,  what: 'erased, fringes' },
+    2: { name: 'D₂', color: '#f72585', phi: 135, what: 'erased, anti-fringes' },
+    3: { name: 'D₃', color: '#ffb703', phi: 0,   what: 'atom 1 only' },
+    4: { name: 'D₄', color: '#80ed99', phi: 90,  what: 'atom 2 only' },
+  };
+  const IDS = [1, 2, 3, 4];
+  const NB = 120, NS = 2000;
+
+  let p, xmax, model = {}, counts = {}, total = 0, emitted = 0, carry = 0;
+  let paused = false, flying = [], d0Marks = [], flashes = {}, atomFlash = [0, 0];
+
+  const getWl = QE.bindRange('wavelength', v => v + ' nm', changed);
+  const getSep = QE.bindRange('sep', v => v + ' µm', changed);
+  const rateFromSlider = v => Math.round(Math.pow(10, v / 100 * Math.log10(3000)));
+  const getRate = QE.bindRange('rate', v => rateFromSlider(v).toLocaleString());
+
+  function rebuild() {
+    p = { lambda: getWl() * 1e-9, a: 50e-6, d: getSep() * 1e-6, L: 1, mode: 'eraser' };
+    xmax = QE.autoHalfWidth(p);
+    let massTotal = 0;
+    for (const id of IDS) {
+      const q = { ...p, phi: DET[id].phi * Math.PI / 180 };
+      const cdf = new Float64Array(NS); let acc = 0;
+      for (let i = 0; i < NS; i++) { acc += QE.intensity(-xmax + 2 * xmax * (i + 0.5) / NS, q); cdf[i] = acc; }
+      const pdf = new Float64Array(NB);
+      for (let i = 0; i < NS; i++) pdf[Math.min(NB - 1, Math.floor(i / NS * NB))] += (cdf[i] - (i ? cdf[i - 1] : 0)) / acc;
+      for (let i = 0; i < NS; i++) cdf[i] /= acc;
+      model[id] = { cdf, pdf, mass: acc };
+      massTotal += acc;
+    }
+    let c = 0;
+    for (const id of IDS) { c += model[id].mass / massTotal; model[id].cum = c; }
+  }
+
+  function pickDetector() { const u = Math.random(); return IDS.find(id => u <= model[id].cum) || 4; }
+  function sampleX(id) {
+    const cdf = model[id].cdf, u = Math.random();
+    let lo = 0, hi = NS - 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (cdf[m] < u) lo = m + 1; else hi = m; }
+    return -xmax + 2 * xmax * (lo + Math.random()) / NS;
+  }
+
+  function clearAll() {
+    counts = {}; for (const id of IDS) counts[id] = new Float64Array(NB);
+    total = emitted = 0; carry = 0; flying = []; d0Marks = []; flashes = {};
+    updateStats(); drawPlots();
+  }
+  function changed() { rebuild(); clearAll(); }
+
+  function record(id, x) {
+    const b = Math.floor((x + xmax) / (2 * xmax) * NB);
+    if (b >= 0 && b < NB) counts[id][b]++;
+    total++;
+  }
+
+  // ---------------------------------------------------------------- geometry (canvas px)
+  const P = {
+    A1: [720, 260], A2: [720, 380],
+    BS1: [480, 170], BS2: [480, 470], BS0: [300, 320],
+    D3: [150, 46], D4: [150, 594], D1: [201, 238], D2: [201, 402],
+    lensX: 860, d0X: 1030, cy: 320, scrHalf: 120,
+  };
+  const yOf = x => P.cy - (x / xmax) * P.scrHalf;
+
+  function idlerPaths(id) {
+    // which-path detectors: one path; eraser detectors: both paths (drawn half-bright)
+    if (id === 3) return [[P.A1, P.BS1, P.D3]];
+    if (id === 4) return [[P.A2, P.BS2, P.D4]];
+    const end = id === 1 ? P.D1 : P.D2;
+    return [[P.A1, P.BS1, P.BS0, end], [P.A2, P.BS2, P.BS0, end]];
+  }
+  function signalPaths(id, x) {
+    const atoms = id === 3 ? [P.A1] : id === 4 ? [P.A2] : [P.A1, P.A2];
+    return atoms.map(A => [A, [P.lensX - 22, A[1]], [P.d0X - 6, yOf(x)]]);
+  }
+  const len = path => path.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - path[i][0], q[1] - path[i][1]), 0);
+  function along(path, dist) {
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1], b = path[i], seg = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (dist <= seg) { const t = dist / seg; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; }
+      dist -= seg;
+    }
+    return path[path.length - 1];
+  }
+
+  // ---------------------------------------------------------------- emission
+  const SPEED = 250; // px per second (same for both photons, so the longer idler path arrives later)
+
+  function emitPair(animate) {
+    emitted++;
+    const id = pickDetector(), x = sampleX(id);
+    const atom = id === 3 ? 0 : id === 4 ? 1 : (Math.random() < 0.5 ? 0 : 1);
+    if (!animate || reduceMotion || flying.length > 30) { record(id, x); return; }
+    if (id <= 2) atomFlash = [1, 1]; else atomFlash[atom] = 1;   // erased: either atom
+    const sig = signalPaths(id, x), idl = idlerPaths(id);
+    flying.push({ id, x, t: 0, sig, idl, sigLen: len(sig[0]), idlLen: len(idl[0]), sigDone: false, mark: null });
+  }
+
+  // ---------------------------------------------------------------- drawing: set-up
+  function detectorIcon(c, at, from, color, glow) {
+    const ang = Math.atan2(at[1] - from[1], at[0] - from[0]);
+    c.save(); c.translate(at[0], at[1]); c.rotate(ang);
+    if (glow > 0) { c.shadowColor = color; c.shadowBlur = 28 * glow; }
+    c.fillStyle = glow > 0 ? mix('#e8eef5', color, glow) : '#e8eef5';
+    c.beginPath(); c.moveTo(0, -17); c.lineTo(10, -17); c.arc(10, 0, 17, -Math.PI / 2, Math.PI / 2); c.lineTo(0, 17); c.closePath(); c.fill();
+    c.shadowBlur = 0;
+    c.strokeStyle = '#e8eef5'; c.lineWidth = 3; c.beginPath(); c.moveTo(27, 0); c.lineTo(42, 0); c.stroke();
+    c.fillStyle = color; c.fillRect(-3, -17, 3, 34);
+    c.restore();
+  }
+  function mix(a, b, t) {
+    const pa = [1, 3, 5].map(i => parseInt(a.substr(i, 2), 16)), pb = [1, 3, 5].map(i => parseInt(b.substr(i, 2), 16));
+    return `rgb(${pa.map((v, i) => Math.round(v + (pb[i] - v) * t)).join(',')})`;
+  }
+  function beamSplitter(c, at, label, dx, dy) {
+    c.save(); c.translate(at[0], at[1]);
+    c.fillStyle = 'rgba(120,200,255,0.35)'; c.fillRect(-30, -4, 60, 8);
+    c.strokeStyle = '#bfe3ff'; c.lineWidth = 2; c.beginPath(); c.moveTo(-30, 0); c.lineTo(30, 0); c.stroke();
+    c.restore();
+    c.fillStyle = '#dde5ee'; c.font = '600 17px Segoe UI, sans-serif'; c.textAlign = 'center';
+    c.fillText(label, at[0] + dx, at[1] + dy);
+  }
+  function line(c, pts, style, w = 2, dash = []) {
+    c.strokeStyle = style; c.lineWidth = w; c.setLineDash(dash);
+    c.beginPath(); c.moveTo(...pts[0]); for (const q of pts.slice(1)) c.lineTo(...q); c.stroke(); c.setLineDash([]);
+  }
+  function arrow(c, x1, y1, x2, y2, both) {
+    line(c, [[x1, y1], [x2, y2]], '#dde5ee', 2);
+    const head = (xa, ya, xb, yb) => {
+      const a = Math.atan2(yb - ya, xb - xa);
+      c.beginPath(); c.moveTo(xb, yb); c.lineTo(xb - 10 * Math.cos(a - 0.45), yb - 10 * Math.sin(a - 0.45));
+      c.lineTo(xb - 10 * Math.cos(a + 0.45), yb - 10 * Math.sin(a + 0.45)); c.closePath(); c.fillStyle = '#dde5ee'; c.fill();
+    };
+    head(x1, y1, x2, y2); if (both) head(x2, y2, x1, y1);
+  }
+
+  let clock = 0;
+  function drawSetup() {
+    const c = sctx, W = setup.width, H = setup.height;
+    c.fillStyle = '#0b1020'; c.fillRect(0, 0, W, H);
+    const dim = 'rgba(221,229,238,0.32)';
+
+    // beam paths
+    line(c, [P.A1, P.BS1, P.D3], dim); line(c, [P.A2, P.BS2, P.D4], dim);
+    line(c, [P.BS1, P.BS0, P.D2], dim); line(c, [P.BS2, P.BS0, P.D1], dim);
+    for (const A of [P.A1, P.A2]) line(c, [A, [P.lensX - 22, A[1]], [P.d0X - 6, P.cy]], dim);
+
+    // pump pulses I1 / I2 (moving towards the atoms)
+    const pumps = [{ label: 'I₂', color: '#ff4d4d', base: 560 }, { label: 'I₁', color: '#9be15d', base: 625 }];
+    for (const pu of pumps) {
+      const off = (clock * 30) % 40;
+      for (let k = 0; k < 3; k++) {
+        const x = pu.base + off + k * 9;
+        c.strokeStyle = pu.color; c.globalAlpha = 0.85 - off / 60; c.lineWidth = 3;
+        c.beginPath(); c.moveTo(x, 230); c.lineTo(x + 3, 410); c.stroke();
+      }
+      c.globalAlpha = 1; c.fillStyle = pu.color; c.font = '700 22px Segoe UI, sans-serif'; c.textAlign = 'center';
+      c.fillText(pu.label, pu.base + 15, 220);
+    }
+
+    // aperture plates
+    c.fillStyle = '#cfd8e3';
+    roundRect(c, 704, 40, 32, 190, 10); roundRect(c, 704, 410, 32, 190, 10);
+
+    // atoms 1 and 2
+    [P.A1, P.A2].forEach((A, i) => {
+      const g = atomFlash[i];
+      if (g > 0) { c.fillStyle = `rgba(255,255,255,${0.35 * g})`; c.beginPath(); c.arc(A[0], A[1], 12 + 16 * g, 0, 2 * Math.PI); c.fill(); }
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(A[0], A[1], 12, 0, 2 * Math.PI); c.fill();
+      c.font = '600 18px Segoe UI, sans-serif'; c.textAlign = 'left'; c.fillText(String(i + 1), A[0] + 14, A[1] + 26);
+    });
+    arrow(c, 760, P.A1[1] + 16, 760, P.A2[1] - 16, true);
+    c.font = 'italic 600 22px Georgia, serif'; c.textAlign = 'left'; c.fillStyle = '#dde5ee'; c.fillText('d', 772, P.cy + 8);
+
+    // lens
+    c.fillStyle = 'rgba(78,132,230,0.85)'; c.strokeStyle = '#9cc2ff'; c.lineWidth = 2;
+    c.beginPath(); c.ellipse(P.lensX, P.cy, 34, 200, 0, 0, 2 * Math.PI); c.fill(); c.stroke();
+    c.fillStyle = '#dde5ee'; c.font = '15px Segoe UI, sans-serif'; c.textAlign = 'center'; c.fillText('Lens', P.lensX, P.cy + 222);
+
+    // D0 scan line + recent hits
+    c.fillStyle = 'rgba(255,255,255,0.08)'; c.fillRect(P.d0X - 6, P.cy - P.scrHalf, 12, 2 * P.scrHalf);
+    for (const m of d0Marks) {
+      c.fillStyle = m.color; c.globalAlpha = Math.max(0, 1 - m.age / 4);
+      c.beginPath(); c.arc(P.d0X, m.y, 5, 0, 2 * Math.PI); c.fill();
+    }
+    c.globalAlpha = 1;
+    detectorIcon(c, [P.d0X + 8, P.cy], [P.d0X - 40, P.cy], '#ffffff', flashes[0] || 0);
+    label(c, 'D₀', P.d0X + 30, P.cy - 30);
+    arrow(c, 1080, P.cy + 110, 1080, P.cy - 110, false);
+    c.font = 'italic 600 20px Georgia, serif'; c.fillStyle = '#dde5ee'; c.textAlign = 'right'; c.fillText('x₀', 1074, P.cy - 112);
+
+    // beam splitters
+    beamSplitter(c, P.BS1, 'BS₁', 0, -14); beamSplitter(c, P.BS2, 'BS₂', 0, 30); beamSplitter(c, P.BS0, 'BS₀', 44, -10);
+
+    // idler detectors
+    detectorIcon(c, P.D3, P.BS1, DET[3].color, flashes[3] || 0);
+    detectorIcon(c, P.D4, P.BS2, DET[4].color, flashes[4] || 0);
+    detectorIcon(c, P.D1, P.BS0, DET[1].color, flashes[1] || 0);
+    detectorIcon(c, P.D2, P.BS0, DET[2].color, flashes[2] || 0);
+    label(c, 'D₃', P.D3[0] + 40, P.D3[1] - 4, DET[3].color);
+    label(c, 'D₄', P.D4[0] + 40, P.D4[1] + 30, DET[4].color);
+    label(c, 'D₁', P.D1[0] - 20, P.D1[1] - 26, DET[1].color);
+    label(c, 'D₂', P.D2[0] - 20, P.D2[1] + 42, DET[2].color);
+
+    // legend
+    c.font = '14px Segoe UI, sans-serif'; c.textAlign = 'left'; c.fillStyle = '#9fb0c2';
+    c.fillText('← idler photons (longer path)', 380, 624);
+    c.fillText('signal photons →', 880, 624);
+    c.fillText('which-path known: D₃, D₄   ·   erased: D₁, D₂', 790, 26);
+
+    // photons
+    for (const f of flying) {
+      const dist = f.t * SPEED;
+      const halfBright = f.idl.length > 1;
+      if (!f.sigDone) for (const path of f.sig) dot(c, along(path, dist), '#ffffff', halfBright ? 0.6 : 1);
+      if (dist < f.idlLen) for (const path of f.idl) dot(c, along(path, dist), DET[f.id].color, halfBright ? 0.6 : 1);
+    }
+  }
+  function dot(c, q, color, a) {
+    c.globalAlpha = a; c.fillStyle = color; c.beginPath(); c.arc(q[0], q[1], 6, 0, 2 * Math.PI); c.fill();
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(q[0], q[1], 2.2, 0, 2 * Math.PI); c.fill(); c.globalAlpha = 1;
+  }
+  function label(c, text, x, y, color = '#ffffff') {
+    c.font = '700 22px Segoe UI, sans-serif'; c.textAlign = 'center'; c.fillStyle = color; c.fillText(text, x, y);
+  }
+  function roundRect(c, x, y, w, h, r) {
+    c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); c.fill();
+  }
+
+  // ---------------------------------------------------------------- drawing: histograms
+  function selected() { return [...document.querySelectorAll('.flt:checked')].map(e => +e.value); }
+
+  function stackedHist(canvas, ids, small) {
+    const xmm = xmax * 1e3;
+    const tot = new Float64Array(NB), theory = new Float64Array(NB);
+    for (const id of ids) {
+      const n = counts[id].reduce((a, b) => a + b, 0);
+      for (let i = 0; i < NB; i++) { tot[i] += counts[id][i]; theory[i] += model[id].pdf[i] * n; }
+    }
+    const yMax = Math.max(5, ...tot, ...theory) * 1.12;
+    const map = QE.linePlot(canvas, { series: [], xLabel: small ? 'x₀ (mm)' : 'Position x₀ at D₀ (mm)', yLabel: 'Pairs', xMin: -xmm, xMax: xmm, yMax });
+    const c = canvas.getContext('2d'), bw = map.pw / NB;
+    const base = new Float64Array(NB);
+    for (const id of ids) {
+      c.fillStyle = DET[id].color;
+      for (let i = 0; i < NB; i++) {
+        const v = counts[id][i]; if (!v) continue;
+        const y0 = map.Y(base[i]), y1 = map.Y(base[i] + v);
+        c.fillRect(map.m.l + i * bw, y1, Math.max(1, bw - 0.6), y0 - y1);
+        base[i] += v;
+      }
+    }
+    if (theory.some(v => v > 0)) {
+      c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineWidth = 1.6; c.setLineDash([5, 4]); c.beginPath();
+      for (let i = 0; i < NB; i++) { const x = map.m.l + (i + 0.5) * bw, y = map.Y(theory[i]); i ? c.lineTo(x, y) : c.moveTo(x, y); }
+      c.stroke(); c.setLineDash([]);
+    }
+  }
+
+  function drawPlots() {
+    const ids = selected();
+    stackedHist(sorted, ids, false);
+    IDS.forEach((id, i) => stackedHist(minis[i], [id], true));
+    $('explain').innerHTML = explanation(ids);
+    document.querySelectorAll('.view').forEach(b => b.classList.toggle('active', b.dataset.set === ids.join('')));
+  }
+
+  function explanation(ids) {
+    const k = ids.join('');
+    if (!k) return 'Tick at least one detector to see its D₀ hits.';
+    if (k === '1234') return '<strong>All of D₀:</strong> with no sorting, the signal photons show <em>no fringes</em>, just the broad hump. Nothing at D₀ alone reveals what happens to the idlers.';
+    if (k === '1') return '<strong>Only pairs whose idler reached D₁:</strong> the which-path information was erased, and <em>fringes</em> appear.';
+    if (k === '2') return '<strong>Only pairs whose idler reached D₂:</strong> also erased, but the fringes are <em>shifted</em> (anti-fringes): bright where D₁ is dark.';
+    if (k === '12') return '<strong>D₁ + D₂:</strong> fringes and anti-fringes add up and cancel, so the combined pattern has no fringes.';
+    if (k === '34') return '<strong>D₃ + D₄:</strong> the idler revealed which atom emitted the pair, so there is <em>no interference</em>.';
+    if (k === '3' || k === '4') return `<strong>Only ${DET[+k].name}:</strong> every pair came from atom ${k === '3' ? 1 : 2}, so there is one path and no interference.`;
+    return 'Mixed selection: compare it with the dashed predicted pattern.';
+  }
+
+  function updateStats() {
+    $('nAll').textContent = total.toLocaleString();
+    for (const id of IDS) $('n' + id).textContent = counts[id].reduce((a, b) => a + b, 0).toLocaleString();
+  }
+
+  // ---------------------------------------------------------------- loop
+  let last = performance.now(), lastPlot = 0;
+  function frame(now) {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now; clock += dt;
+    if (!paused) {
+      const rate = rateFromSlider(getRate());
+      carry += rate * dt; const n = Math.floor(carry); carry -= n;
+      const visProb = Math.min(1, 1.6 / Math.max(rate, 1));   // ~1-2 animated pairs per second
+      for (let i = 0; i < n; i++) emitPair(Math.random() < visProb);
+    }
+    for (const f of flying) {
+      f.t += dt;
+      const dist = f.t * SPEED;
+      if (!f.sigDone && dist >= f.sigLen) {
+        f.sigDone = true; flashes[0] = 1;
+        f.mark = { y: yOf(f.x), color: '#8a96a6', age: 0 }; d0Marks.push(f.mark);
+        $('liveNote').textContent = 'Signal photon detected at D₀ — its idler is still on the way…';
+      }
+      if (dist >= f.idlLen) {
+        f.done = true; flashes[f.id] = 1; record(f.id, f.x);
+        if (f.mark) { f.mark.color = DET[f.id].color; f.mark.age = 0; }
+        $('liveNote').textContent = `Idler arrived at ${DET[f.id].name} (${DET[f.id].what}) — the D₀ hit is now sorted.`;
+      }
+    }
+    flying = flying.filter(f => !f.done);
+    for (const m of d0Marks) m.age += dt;
+    d0Marks = d0Marks.filter(m => m.age < 4).slice(-40);
+    for (const k in flashes) flashes[k] = Math.max(0, flashes[k] - dt * 2.5);
+    atomFlash = atomFlash.map(v => Math.max(0, v - dt * 2.5));
+    drawSetup();
+    if (now - lastPlot > 150) { drawPlots(); updateStats(); lastPlot = now; }
+    requestAnimationFrame(frame);
+  }
+
+  // ---------------------------------------------------------------- UI
+  $('pauseBtn').onclick = () => { paused = !paused; $('pauseBtn').textContent = paused ? '▶ Run' : '❚❚ Pause'; };
+  $('oneBtn').onclick = () => emitPair(true);
+  $('resetBtn').onclick = clearAll;
+  document.querySelectorAll('.flt').forEach(cb => cb.onchange = drawPlots);
+  document.querySelectorAll('.view').forEach(b => b.onclick = () => {
+    document.querySelectorAll('.flt').forEach(cb => cb.checked = b.dataset.set.includes(cb.value));
+    drawPlots();
+  });
+
+  const desc = () => `λ=${getWl()} nm, d=${getSep()} µm, ${total.toLocaleString()} pairs`;
+  $('dlSetup').onclick = () => QE.saveCanvas(setup, `delayed-choice-setup-${QE.timestamp()}.png`);
+  $('dlSorted').onclick = () => { drawPlots(); QE.saveCanvas(sorted, `delayed-choice-sorted-${QE.timestamp()}.png`); };
+  $('dlMini').onclick = () => {
+    drawPlots();
+    const pad = 16, head = 40, w = minis[0].width, h = minis[0].height;
+    const out = document.createElement('canvas'); out.width = 2 * w + 3 * pad; out.height = head + 2 * h + 3 * pad;
+    const o = out.getContext('2d'); o.fillStyle = '#fff'; o.fillRect(0, 0, out.width, out.height);
+    o.fillStyle = '#2c3e50'; o.font = '600 16px Segoe UI, sans-serif';
+    o.fillText('Delayed-choice quantum eraser: D₀ coincidences with D₁, D₂, D₃, D₄  (' + desc() + ')', pad, 26);
+    minis.forEach((m, i) => o.drawImage(m, pad + (i % 2) * (w + pad), head + pad + Math.floor(i / 2) * (h + pad)));
+    QE.saveCanvas(out, `delayed-choice-coincidences-${QE.timestamp()}.png`);
+  };
+  $('dlCsv').onclick = () => {
+    let csv = `# Delayed-choice quantum eraser, ${desc()}\nx0_mm,D1,D2,D3,D4,predicted_D1,predicted_D2,predicted_D3,predicted_D4\n`;
+    const n = IDS.map(id => counts[id].reduce((a, b) => a + b, 0));
+    for (let i = 0; i < NB; i++) {
+      const x = (-xmax + 2 * xmax * (i + 0.5) / NB) * 1e3;
+      csv += [x.toFixed(4), ...IDS.map(id => counts[id][i]), ...IDS.map((id, k) => (model[id].pdf[i] * n[k]).toFixed(3))].join(',') + '\n';
+    }
+    QE.saveText(csv, `delayed-choice-counts-${QE.timestamp()}.csv`);
+  };
+
+  rebuild(); clearAll();
+  requestAnimationFrame(frame);
+})();
+</script>
+{% endblock %}
