@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+{% block title %}Pattern Generator - Quantum Eraser WebTool{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Diffraction Pattern Generator</h1>
+  <p class="lead">Adjust the double-slit set-up and see the pattern on the screen update instantly. Switch on the which-path polarisers to remove the fringes, then add the eraser (analyser) to bring them back.</p>
+</div>
+
+<div class="layout">
+  <section class="card" aria-labelledby="ctl-h">
+    <h2 id="ctl-h">Set-up</h2>
+
+    <div class="control">
+      <label for="wavelength">Wavelength <output for="wavelength"></output></label>
+      <input type="range" id="wavelength" min="400" max="750" step="1" value="650">
+    </div>
+    <div class="control">
+      <label for="slitWidth">Slit width <output for="slitWidth"></output></label>
+      <input type="range" id="slitWidth" min="10" max="200" step="1" value="50">
+    </div>
+    <div class="control">
+      <label for="slitSep">Slit separation <output for="slitSep"></output></label>
+      <input type="range" id="slitSep" min="50" max="1000" step="5" value="250">
+    </div>
+    <div class="control">
+      <label for="distance">Slit-to-screen distance <output for="distance"></output></label>
+      <input type="range" id="distance" min="0.2" max="3" step="0.05" value="1">
+    </div>
+
+    <fieldset>
+      <legend>Polarisers</legend>
+      <label class="radio-row"><input type="radio" name="mode" value="none" checked> None (ordinary double slit)</label>
+      <label class="radio-row"><input type="radio" name="mode" value="markers"> Which-path markers (↔ and ↕ on the slits)</label>
+      <label class="radio-row"><input type="radio" name="mode" value="eraser"> Markers + eraser (analyser)</label>
+    </fieldset>
+
+    <div class="control">
+      <label for="angle">Analyser angle <output for="angle"></output></label>
+      <input type="range" id="angle" min="0" max="180" step="1" value="45" disabled>
+      <p class="hint">45° restores the fringes; 135° gives the "anti-fringes"; 0° or 90° just picks one slit.</p>
+    </div>
+
+    <div class="control">
+      <label for="gamma">Display brightness <output for="gamma"></output></label>
+      <input type="range" id="gamma" min="0.3" max="1.5" step="0.05" value="0.7">
+      <p class="hint">Lower values make the faint side fringes easier to see.</p>
+    </div>
+    <label class="radio-row"><input type="checkbox" id="normalise"> Scale each pattern to its own peak</label>
+
+    <div style="margin-top:1rem">
+      <button class="btn secondary small" id="resetBtn" type="button">Reset to defaults</button>
+    </div>
+  </section>
+
+  <div>
+    <section class="card" aria-labelledby="p2d-h">
+      <div class="plot-title">
+        <h2 id="p2d-h">Pattern on the screen</h2>
+        <button class="btn small" id="dl2d" type="button">⬇ Save image</button>
+      </div>
+      <canvas class="plot" id="canvas2d" width="1000" height="300" role="img" aria-label="Simulated diffraction pattern on the screen"></canvas>
+    </section>
+
+    <section class="card" aria-labelledby="p1d-h">
+      <div class="plot-title">
+        <h2 id="p1d-h">Intensity across the screen</h2>
+        <span>
+          <button class="btn small" id="dl1d" type="button">⬇ Save graph</button>
+          <button class="btn small" id="dlCsv" type="button">⬇ Save data (CSV)</button>
+          <button class="btn small" id="dlAll" type="button">⬇ Save report</button>
+        </span>
+      </div>
+      <canvas class="plot" id="canvas1d" width="1000" height="360" role="img" aria-label="Graph of intensity against position on the screen"></canvas>
+      <div class="readouts" aria-live="polite">
+        <div class="readout"><div class="k">Fringe spacing</div><div class="v" id="rSpacing">–</div></div>
+        <div class="readout"><div class="k">Central max width</div><div class="v" id="rCentral">–</div></div>
+        <div class="readout"><div class="k">Fringe visibility</div><div class="v" id="rVis">–</div></div>
+        <div class="readout"><div class="k">Light reaching screen</div><div class="v" id="rTrans">–</div></div>
+        <div class="readout"><div class="k">Fringes in central peak</div><div class="v" id="rCount">–</div></div>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const c2d = document.getElementById('canvas2d');
+  const c1d = document.getElementById('canvas1d');
+  const angleInput = document.getElementById('angle');
+  const N = 1000; // samples across the screen
+
+  const get = {
+    wavelength: QE.bindRange('wavelength', v => v + ' nm', draw),
+    slitWidth: QE.bindRange('slitWidth', v => v + ' µm', draw),
+    slitSep: QE.bindRange('slitSep', v => v + ' µm', draw),
+    distance: QE.bindRange('distance', v => v.toFixed(2) + ' m', draw),
+    angle: QE.bindRange('angle', v => v + '°', draw),
+    gamma: QE.bindRange('gamma', v => v.toFixed(2), draw),
+  };
+  document.querySelectorAll('input[name="mode"]').forEach(r => r.addEventListener('change', draw));
+  document.getElementById('normalise').addEventListener('change', draw);
+
+  function params() {
+    const mode = document.querySelector('input[name="mode"]:checked').value;
+    angleInput.disabled = mode !== 'eraser';
+    return {
+      lambda: get.wavelength() * 1e-9,
+      a: get.slitWidth() * 1e-6,
+      d: Math.max(get.slitSep(), get.slitWidth() + 1) * 1e-6,  // separation can't be smaller than width
+      L: get.distance(),
+      mode,
+      phi: get.angle() * Math.PI / 180,
+    };
+  }
+
+  let last = null;
+
+  function draw() {
+    const p = params();
+    const xmax = QE.autoHalfWidth(p);
+    const xs = [], ys = [], env = [];
+    const w = QE.weights(p), envScale = (w.t1 + w.t2 + 2 * Math.abs(w.k)) / 2;
+    for (let i = 0; i < N; i++) {
+      const x = -xmax + 2 * xmax * i / (N - 1);
+      xs.push(x * 1e3);
+      ys.push(QE.intensity(x, p));
+      env.push(QE.intensity(x, { ...p, mode: 'none', d: 0 }) * envScale); // upper envelope (dashed)
+    }
+    const peak = Math.max(...ys) || 1;
+    const norm = document.getElementById('normalise').checked ? peak : 1;
+    const Y = ys.map(v => v / norm), E = env.map(v => v / norm);
+    const rgb = QE.wavelengthToRGB(get.wavelength());
+
+    // ---- 2D pattern
+    const ctx = c2d.getContext('2d');
+    const W = c2d.width, H = c2d.height;
+    const img = ctx.createImageData(W, H);
+    const g = get.gamma();
+    for (let px = 0; px < W; px++) {
+      const I = Math.pow(Math.max(0, Y[Math.round(px / (W - 1) * (N - 1))]), g);
+      for (let py = 0; py < H; py++) {
+        const v = I * Math.exp(-Math.pow((py - H / 2) / (H * 0.28), 2));
+        const k = 4 * (py * W + px);
+        img.data[k] = rgb[0] * v; img.data[k + 1] = rgb[1] * v; img.data[k + 2] = rgb[2] * v; img.data[k + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = '13px Segoe UI, sans-serif';
+    ctx.textAlign = 'left'; ctx.fillText(`−${(xmax * 1e3).toFixed(1)} mm`, 8, H - 10);
+    ctx.textAlign = 'right'; ctx.fillText(`+${(xmax * 1e3).toFixed(1)} mm`, W - 8, H - 10);
+    ctx.textAlign = 'center'; ctx.fillText('0', W / 2, H - 10);
+
+    // ---- 1D graph
+    const col = QE.plotColor(rgb);
+    QE.linePlot(c1d, {
+      series: [
+        { xs, ys: E, color: 'rgba(255,255,255,0.45)', width: 1.5, dash: [6, 5] },
+        { xs, ys: Y, color: col, width: 2.2 },
+      ],
+      xLabel: 'Position on screen (mm)',
+      yLabel: document.getElementById('normalise').checked ? 'Intensity (relative to peak)' : 'Relative intensity',
+      xMin: -xmax * 1e3, xMax: xmax * 1e3, yMax: 1.05,
+    });
+
+    // ---- readouts
+    const spacing = p.lambda * p.L / p.d * 1e3;
+    const central = 2 * p.lambda * p.L / p.a * 1e3;
+    const vis = QE.visibility(p);
+    document.getElementById('rSpacing').textContent = spacing.toFixed(2) + ' mm';
+    document.getElementById('rCentral').textContent = central.toFixed(1) + ' mm';
+    document.getElementById('rVis').textContent = (vis * 100).toFixed(0) + ' %';
+    document.getElementById('rTrans').textContent = (QE.transmission(p) * 100).toFixed(0) + ' %';
+    document.getElementById('rCount').textContent = vis > 0.01 ? Math.max(1, Math.round(2 * p.d / p.a) - 1) : 'none';
+
+    last = { p, xs, ys };
+  }
+
+  function describe(p) {
+    const modeText = { none: 'no polarisers', markers: 'which-path markers', eraser: `eraser at ${get.angle()}°` }[p.mode];
+    return `λ=${get.wavelength()} nm, a=${get.slitWidth()} µm, d=${get.slitSep()} µm, L=${get.distance().toFixed(2)} m, ${modeText}`;
+  }
+
+  document.getElementById('dl2d').onclick = () => QE.saveCanvas(c2d, `pattern-2d-${QE.timestamp()}.png`);
+  document.getElementById('dl1d').onclick = () => QE.saveCanvas(c1d, `pattern-graph-${QE.timestamp()}.png`);
+  document.getElementById('dlCsv').onclick = () => {
+    let csv = `# ${describe(last.p)}\nposition_mm,relative_intensity\n`;
+    last.xs.forEach((x, i) => { csv += `${x.toFixed(5)},${last.ys[i].toExponential(6)}\n`; });
+    QE.saveText(csv, `pattern-data-${QE.timestamp()}.csv`);
+  };
+  document.getElementById('dlAll').onclick = () => {
+    const pad = 20, head = 50;
+    const out = document.createElement('canvas');
+    out.width = c2d.width + 2 * pad; out.height = head + c2d.height + pad + c1d.height + pad;
+    const o = out.getContext('2d');
+    o.fillStyle = '#ffffff'; o.fillRect(0, 0, out.width, out.height);
+    o.fillStyle = '#2c3e50'; o.font = '600 18px Segoe UI, sans-serif'; o.fillText('Quantum Eraser WebTool - Diffraction pattern', pad, 26);
+    o.font = '14px Segoe UI, sans-serif'; o.fillText(describe(last.p), pad, 44);
+    o.drawImage(c2d, pad, head); o.drawImage(c1d, pad, head + c2d.height + pad);
+    QE.saveCanvas(out, `pattern-report-${QE.timestamp()}.png`);
+  };
+  document.getElementById('resetBtn').onclick = () => {
+    const defaults = { wavelength: 650, slitWidth: 50, slitSep: 250, distance: 1, angle: 45, gamma: 0.7 };
+    for (const [id, v] of Object.entries(defaults)) { const el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event('input')); }
+    document.querySelector('input[name="mode"][value="none"]').checked = true;
+    document.getElementById('normalise').checked = false;
+    draw();
+  };
+
+  draw();
+})();
+</script>
+{% endblock %}

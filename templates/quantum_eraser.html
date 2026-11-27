@@ -1,0 +1,383 @@
+{% extends "base.html" %}
+{% block title %}Experiment Simulation - Quantum Eraser WebTool{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Quantum Eraser Experiment</h1>
+  <p class="lead">Photons are fired one at a time through a double slit. Watch the pattern build up dot by dot, then mark which slit each photon used and see the fringes disappear. Add the eraser to bring them back.</p>
+</div>
+
+<div class="layout">
+  <section class="card" aria-labelledby="ctl-h">
+    <h2 id="ctl-h">Controls</h2>
+
+    <fieldset>
+      <legend>Experiment</legend>
+      <label class="radio-row"><input type="radio" name="mode" value="none" checked> 1. Double slit only</label>
+      <label class="radio-row"><input type="radio" name="mode" value="markers"> 2. Add which-path polarisers</label>
+      <label class="radio-row"><input type="radio" name="mode" value="eraser"> 3. Add the eraser (analyser)</label>
+    </fieldset>
+
+    <div class="control">
+      <label for="angle">Analyser angle <output for="angle"></output></label>
+      <input type="range" id="angle" min="0" max="180" step="1" value="45" disabled>
+      <div>
+        <button class="btn small secondary qa" data-a="0" type="button" disabled>0°</button>
+        <button class="btn small secondary qa" data-a="45" type="button" disabled>45°</button>
+        <button class="btn small secondary qa" data-a="90" type="button" disabled>90°</button>
+        <button class="btn small secondary qa" data-a="135" type="button" disabled>135°</button>
+      </div>
+    </div>
+
+    <div class="control">
+      <label for="wavelength">Laser wavelength <output for="wavelength"></output></label>
+      <input type="range" id="wavelength" min="400" max="750" step="1" value="650">
+    </div>
+    <div class="control">
+      <label for="slitSep">Slit separation <output for="slitSep"></output></label>
+      <input type="range" id="slitSep" min="100" max="600" step="10" value="250">
+    </div>
+    <div class="control">
+      <label for="rate">Photons per second <output for="rate"></output></label>
+      <input type="range" id="rate" min="0" max="100" step="1" value="55">
+    </div>
+
+    <div>
+      <button class="btn" id="pauseBtn" type="button">❚❚ Pause</button>
+      <button class="btn secondary" id="oneBtn" type="button">Fire 1 photon</button>
+      <button class="btn secondary" id="resetBtn" type="button">↺ Clear screen</button>
+    </div>
+
+    <div class="readouts" aria-live="off">
+      <div class="readout"><div class="k">Emitted</div><div class="v" id="sEmitted">0</div></div>
+      <div class="readout"><div class="k">Detected</div><div class="v" id="sDetected">0</div></div>
+      <div class="readout"><div class="k">Absorbed</div><div class="v" id="sAbsorbed">0</div></div>
+      <div class="readout"><div class="k">Predicted visibility</div><div class="v" id="sVis">100 %</div></div>
+    </div>
+  </section>
+
+  <div>
+    <section class="card" aria-labelledby="setup-h">
+      <div class="plot-title">
+        <h2 id="setup-h">Set-up</h2>
+        <button class="btn small" id="dlSetup" type="button">⬇ Save image</button>
+      </div>
+      <canvas class="plot" id="setup" width="1000" height="280" role="img" aria-label="Diagram of the experiment: laser, double slit, polarisers, analyser and screen"></canvas>
+      <p id="explain" aria-live="polite" style="margin-bottom:0"></p>
+    </section>
+
+    <div class="grid-2">
+      <section class="card" aria-labelledby="screen-h">
+        <div class="plot-title">
+          <h2 id="screen-h">Detector screen</h2>
+          <button class="btn small" id="dlScreen" type="button">⬇ Save</button>
+        </div>
+        <canvas class="plot" id="screen" width="600" height="400" role="img" aria-label="Photon hits on the detector screen"></canvas>
+      </section>
+      <section class="card" aria-labelledby="hist-h">
+        <div class="plot-title">
+          <h2 id="hist-h">Hits per position</h2>
+          <span>
+            <button class="btn small" id="dlHist" type="button">⬇ Save</button>
+            <button class="btn small" id="dlCsv" type="button">⬇ CSV</button>
+          </span>
+        </div>
+        <canvas class="plot" id="hist" width="600" height="400" role="img" aria-label="Histogram of photon hits with the predicted pattern"></canvas>
+        <label class="radio-row" style="margin-top:.5rem"><input type="checkbox" id="showTheory" checked> Show predicted pattern (dashed)</label>
+      </section>
+    </div>
+
+    <div class="center" style="margin-bottom:1.5rem">
+      <button class="btn" id="dlAll" type="button">⬇ Save full report image</button>
+    </div>
+
+    {% set camera_heading = 'Compare with your real experiment (live camera)' %}
+    {% include "partials/camera_panel.html" %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/camera.js') }}"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const setup = $('setup'), screen = $('screen'), hist = $('hist');
+  const sctx = setup.getContext('2d'), dctx = screen.getContext('2d');
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const NB = 160;             // histogram bins
+  const NS = 2000;            // sampling resolution
+  let bins = new Float64Array(NB);
+  let emitted = 0, detected = 0, absorbed = 0, carry = 0;
+  let paused = false, flying = [], p, xmax, cdf, pdfBins, rgb;
+
+  const getAngle = QE.bindRange('angle', v => v + '°', changed);
+  const getWl = QE.bindRange('wavelength', v => v + ' nm', changed);
+  const getSep = QE.bindRange('slitSep', v => v + ' µm', changed);
+  const rateFromSlider = v => Math.round(Math.pow(10, v / 100 * Math.log10(5000)));  // 1 .. 5000 /s
+  const getRate = QE.bindRange('rate', v => rateFromSlider(v).toLocaleString());
+  document.querySelectorAll('input[name="mode"]').forEach(r => r.addEventListener('change', changed));
+  document.querySelectorAll('.qa').forEach(b => b.onclick = () => { $('angle').value = b.dataset.a; $('angle').dispatchEvent(new Event('input')); });
+
+  // ------------------------------------------------------------ model
+  function rebuild() {
+    const mode = document.querySelector('input[name="mode"]:checked').value;
+    p = { lambda: getWl() * 1e-9, a: 50e-6, d: getSep() * 1e-6, L: 1, mode, phi: getAngle() * Math.PI / 180 };
+    xmax = QE.autoHalfWidth(p);
+    rgb = QE.wavelengthToRGB(getWl());
+    // cumulative distribution for fast sampling
+    cdf = new Float64Array(NS); let acc = 0;
+    for (let i = 0; i < NS; i++) { acc += QE.intensity(-xmax + 2 * xmax * (i + 0.5) / NS, p); cdf[i] = acc; }
+    for (let i = 0; i < NS; i++) cdf[i] /= acc;
+    // expected fraction per histogram bin
+    pdfBins = new Float64Array(NB);
+    for (let i = 0; i < NS; i++) pdfBins[Math.min(NB - 1, Math.floor(i / NS * NB))] += (i ? cdf[i] - cdf[i - 1] : cdf[0]);
+
+    $('angle').disabled = mode !== 'eraser';
+    document.querySelectorAll('.qa').forEach(b => b.disabled = mode !== 'eraser');
+    $('sVis').textContent = (QE.visibility(p) * 100).toFixed(0) + ' %';
+    $('explain').innerHTML = explanation();
+  }
+
+  function sampleX() {
+    const u = Math.random();
+    let lo = 0, hi = NS - 1;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (cdf[mid] < u) lo = mid + 1; else hi = mid; }
+    return -xmax + 2 * xmax * (lo + Math.random()) / NS;
+  }
+
+  function explanation() {
+    const a = getAngle();
+    if (p.mode === 'none') return '<strong>Double slit only.</strong> Each photon goes through both slits as a wave, so the two paths interfere and bright and dark <em>fringes</em> build up, even though photons arrive one at a time.';
+    if (p.mode === 'markers') return '<strong>Which-path polarisers.</strong> Slit 1 gives the light horizontal polarisation (↔) and slit 2 vertical (↕). The polarisation now records which slit the photon used, so the paths can no longer interfere: the fringes vanish and only the broad single-slit hump is left.';
+    let s = `<strong>Eraser at ${a}°.</strong> The analyser only lets through light polarised at ${a}°, which scrambles the which-path record. `;
+    if (Math.abs(a - 45) <= 3) s += 'At 45° both paths pass equally and become indistinguishable, so the <em>fringes come back</em> (at half the brightness, because half the photons are absorbed).';
+    else if (Math.abs(a - 135) <= 3) s += 'At 135° the fringes come back <em>shifted</em>: bright where they used to be dark (“anti-fringes”). Add the 45° and 135° patterns together and you get back the no-fringe pattern.';
+    else if (a <= 3 || a >= 177) s += 'At 0° only horizontally polarised light passes, i.e. only light from slit 1, so there is no interference.';
+    else if (Math.abs(a - 90) <= 3) s += 'At 90° only light from slit 2 passes, so there is no interference.';
+    else s += `At this angle the which-path information is only partly erased, giving fringes with ${(QE.visibility(p) * 100).toFixed(0)} % visibility.`;
+    return s;
+  }
+
+  function clearAll() {
+    bins = new Float64Array(NB); emitted = detected = absorbed = 0; carry = 0; flying = [];
+    dctx.fillStyle = '#0b1020'; dctx.fillRect(0, 0, screen.width, screen.height);
+    updateStats(); drawHist(); drawSetup();
+  }
+
+  function changed() { rebuild(); clearAll(); }
+
+  // ------------------------------------------------------------ photons
+  function emit(n, visual) {
+    const trans = QE.transmission(p);
+    for (let i = 0; i < n; i++) {
+      emitted++;
+      const isAbsorbed = Math.random() > trans;   // only in eraser mode (trans = 0.5)
+      if (isAbsorbed) { absorbed++; if (visual) launchVisual(null); continue; }
+      const x = sampleX();
+      if (visual) launchVisual(x); else hit(x);
+    }
+  }
+
+  function hit(x) {
+    detected++;
+    const b = Math.floor((x + xmax) / (2 * xmax) * NB);
+    if (b >= 0 && b < NB) bins[b]++;
+    const W = screen.width, H = screen.height;
+    const px = (x + xmax) / (2 * xmax) * W;
+    let g = 0; for (let k = 0; k < 4; k++) g += Math.random(); g = (g - 2) / 2;   // ~normal
+    const py = H / 2 + g * H * 0.3;
+    dctx.globalCompositeOperation = 'lighter';
+    dctx.fillStyle = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.6)`;
+    dctx.beginPath(); dctx.arc(px, py, 2.1, 0, 2 * Math.PI); dctx.fill();
+    dctx.globalCompositeOperation = 'source-over';
+  }
+
+  // ------------------------------------------------------------ set-up diagram
+  const G = { laserX: 50, slitX: 330, anaX: 600, scrX: 900, cy: 140, gap: 34, scrH: 230 };
+  function screenY(x) { return G.cy + (x / xmax) * G.scrH / 2; }
+
+  function launchVisual(x) {
+    if (reduceMotion || flying.length > 80) { if (x !== null) hit(x); return; }
+    flying.push({ t: 0, slit: Math.random() < 0.5 ? -1 : 1, x, done: false });
+  }
+
+  function drawSetup() {
+    const c = sctx, W = setup.width, H = setup.height;
+    c.fillStyle = '#0b1020'; c.fillRect(0, 0, W, H);
+    const col = `rgb(${rgb.join(',')})`;
+    c.font = '13px Segoe UI, sans-serif'; c.textAlign = 'center';
+
+    // beam glow
+    c.fillStyle = `rgba(${rgb.join(',')},0.18)`;
+    c.fillRect(G.laserX + 70, G.cy - 4, G.slitX - G.laserX - 70, 8);
+    c.beginPath(); c.moveTo(G.slitX, G.cy - G.gap); c.lineTo(G.scrX, G.cy - G.scrH / 2); c.lineTo(G.scrX, G.cy + G.scrH / 2); c.lineTo(G.slitX, G.cy + G.gap); c.closePath();
+    c.fillStyle = `rgba(${rgb.join(',')},0.06)`; c.fill();
+
+    // laser
+    c.fillStyle = '#5d6d7e'; c.fillRect(G.laserX, G.cy - 18, 70, 36);
+    c.fillStyle = col; c.fillRect(G.laserX + 66, G.cy - 5, 6, 10);
+    c.fillStyle = '#dde5ee'; c.fillText('Laser', G.laserX + 35, G.cy + 36);
+
+    // slit barrier
+    c.fillStyle = '#95a5a6';
+    const sw = 7;
+    c.fillRect(G.slitX - 4, 20, 8, G.cy - G.gap - sw - 20);
+    c.fillRect(G.slitX - 4, G.cy - G.gap + sw, 8, 2 * G.gap - 2 * sw);
+    c.fillRect(G.slitX - 4, G.cy + G.gap + sw, 8, H - 20 - (G.cy + G.gap + sw));
+    c.fillStyle = '#dde5ee'; c.fillText('Double slit', G.slitX, H - 4);
+
+    // which-path polarisers
+    if (p.mode !== 'none') {
+      for (const [dy, sym] of [[-G.gap, '↔'], [G.gap, '↕']]) {
+        c.fillStyle = 'rgba(52,152,219,0.35)'; c.strokeStyle = '#3498db';
+        c.fillRect(G.slitX + 10, G.cy + dy - 14, 26, 28); c.strokeRect(G.slitX + 10, G.cy + dy - 14, 26, 28);
+        c.fillStyle = '#fff'; c.font = '18px Segoe UI, sans-serif'; c.fillText(sym, G.slitX + 23, G.cy + dy + 6);
+      }
+      c.font = '13px Segoe UI, sans-serif'; c.fillStyle = '#9fc9ee'; c.fillText('Which-path polarisers', G.slitX + 60, 14);
+    }
+
+    // analyser
+    if (p.mode === 'eraser') {
+      c.strokeStyle = '#f39c12'; c.lineWidth = 3;
+      c.beginPath(); c.ellipse(G.anaX, G.cy, 14, 110, 0, 0, 2 * Math.PI); c.stroke();
+      const ang = p.phi; // 0 = horizontal
+      c.lineWidth = 2;
+      c.beginPath(); c.moveTo(G.anaX - Math.cos(ang) * 40, G.cy + Math.sin(ang) * 40); c.lineTo(G.anaX + Math.cos(ang) * 40, G.cy - Math.sin(ang) * 40); c.stroke();
+      c.lineWidth = 1; c.fillStyle = '#f8c471';
+      c.fillText(`Eraser (analyser) ${getAngle()}°`, G.anaX, H - 4);
+    }
+
+    // screen with live brightness strip
+    c.fillStyle = '#2c3e50'; c.fillRect(G.scrX, G.cy - G.scrH / 2, 14, G.scrH);
+    const maxB = Math.max(1, ...bins);
+    for (let i = 0; i < NB; i++) {
+      const v = bins[i] / maxB; if (!v) continue;
+      const y0 = G.cy - G.scrH / 2 + i / NB * G.scrH;
+      c.fillStyle = `rgba(${rgb.join(',')},${Math.min(1, v * 1.2)})`;
+      c.fillRect(G.scrX, y0, 14, G.scrH / NB + 1);
+    }
+    c.fillStyle = '#dde5ee'; c.fillText('Screen', G.scrX + 7, H - 4);
+
+    // photons in flight
+    c.fillStyle = '#fff';
+    for (const f of flying) {
+      let px, py;
+      const sy = G.cy + f.slit * G.gap;
+      if (f.t < 1) { px = G.laserX + 72 + (G.slitX - G.laserX - 72) * f.t; py = G.cy + (sy - G.cy) * f.t * f.t; }
+      else {
+        const u = f.t - 1;
+        const endX = f.x === null ? G.anaX : G.scrX;
+        const endY = f.x === null ? G.cy + (sy - G.cy) * 1.6 : screenY(f.x);
+        px = G.slitX + (endX - G.slitX) * u; py = sy + (endY - sy) * u;
+      }
+      c.fillStyle = col; c.beginPath(); c.arc(px, py, 5, 0, 2 * Math.PI); c.fill();
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(px, py, 2, 0, 2 * Math.PI); c.fill();
+    }
+  }
+
+  // ------------------------------------------------------------ histogram
+  function drawHist() {
+    const total = detected;
+    const maxCount = Math.max(...bins);
+    let maxExp = 0; for (const v of pdfBins) maxExp = Math.max(maxExp, v * total);
+    const yMax = Math.max(5, maxCount, maxExp) * 1.12;
+    const xmm = xmax * 1e3;
+    const map = QE.linePlot(hist, { series: [], xLabel: 'Position on screen (mm)', yLabel: 'Photons', xMin: -xmm, xMax: xmm, yMax });
+    const c = hist.getContext('2d');
+    const bw = map.pw / NB;
+    c.fillStyle = `rgba(${QE.plotColor(rgb).slice(4, -1)},0.85)`;
+    for (let i = 0; i < NB; i++) {
+      if (!bins[i]) continue;
+      const y = map.Y(bins[i]);
+      c.fillRect(map.m.l + i * bw, y, Math.max(1, bw - 0.5), map.m.t + map.ph - y);
+    }
+    if ($('showTheory').checked && total > 0) {
+      c.strokeStyle = 'rgba(255,255,255,0.85)'; c.setLineDash([5, 4]); c.lineWidth = 1.5;
+      c.beginPath();
+      for (let i = 0; i < NB; i++) { const x = map.m.l + (i + 0.5) * bw, y = map.Y(pdfBins[i] * total); i ? c.lineTo(x, y) : c.moveTo(x, y); }
+      c.stroke(); c.setLineDash([]);
+    }
+  }
+  $('showTheory').onchange = drawHist;
+
+  function updateStats() {
+    $('sEmitted').textContent = emitted.toLocaleString();
+    $('sDetected').textContent = detected.toLocaleString();
+    $('sAbsorbed').textContent = absorbed.toLocaleString();
+  }
+
+  // ------------------------------------------------------------ main loop
+  let lastT = performance.now(), lastHist = 0;
+  function frame(now) {
+    const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+    if (!paused) {
+      const rate = rateFromSlider(getRate());
+      carry += rate * dt;
+      const n = Math.floor(carry); carry -= n;
+      if (n > 0) {
+        // show up to ~12 visible photons per second in the diagram, rest go straight to the screen
+        const visualProb = Math.min(1, 12 / rate);
+        for (let i = 0; i < n; i++) emit(1, Math.random() < visualProb);
+      }
+    }
+    // advance flying photons (always, so single shots finish even when paused)
+    const speed = 1.4;
+    for (const f of flying) {
+      f.t += dt * speed;
+      if (f.t >= 2) { f.done = true; if (f.x !== null) hit(f.x); }
+    }
+    flying = flying.filter(f => !f.done);
+    drawSetup();
+    if (now - lastHist > 120) { drawHist(); updateStats(); lastHist = now; }
+    requestAnimationFrame(frame);
+  }
+
+  $('pauseBtn').onclick = () => { paused = !paused; $('pauseBtn').textContent = paused ? '▶ Run' : '❚❚ Pause'; };
+  $('oneBtn').onclick = () => {
+    emitted++;
+    if (Math.random() > QE.transmission(p)) { absorbed++; flying.push({ t: 0, slit: Math.random() < 0.5 ? -1 : 1, x: null }); }
+    else flying.push({ t: 0, slit: Math.random() < 0.5 ? -1 : 1, x: sampleX() });
+    updateStats();
+  };
+  $('resetBtn').onclick = clearAll;
+
+  // ------------------------------------------------------------ saving
+  function label() {
+    const m = { none: 'double slit only', markers: 'which-path polarisers', eraser: `eraser at ${getAngle()}°` }[p.mode];
+    return `${m}, λ=${getWl()} nm, d=${getSep()} µm, ${detected.toLocaleString()} photons detected`;
+  }
+  $('dlSetup').onclick = () => QE.saveCanvas(setup, `eraser-setup-${QE.timestamp()}.png`);
+  $('dlScreen').onclick = () => QE.saveCanvas(screen, `eraser-screen-${QE.timestamp()}.png`);
+  $('dlHist').onclick = () => { drawHist(); QE.saveCanvas(hist, `eraser-histogram-${QE.timestamp()}.png`); };
+  $('dlCsv').onclick = () => {
+    let csv = `# ${label()}\nbin_centre_mm,photons,predicted\n`;
+    for (let i = 0; i < NB; i++) {
+      const x = (-xmax + 2 * xmax * (i + 0.5) / NB) * 1e3;
+      csv += `${x.toFixed(4)},${bins[i]},${(pdfBins[i] * detected).toFixed(3)}\n`;
+    }
+    QE.saveText(csv, `eraser-histogram-${QE.timestamp()}.csv`);
+  };
+  $('dlAll').onclick = () => {
+    drawHist();
+    const pad = 20, head = 54;
+    const out = document.createElement('canvas');
+    out.width = setup.width + 2 * pad;
+    const half = (setup.width - pad) / 2, scale = half / screen.width;
+    out.height = head + setup.height + pad + screen.height * scale + pad;
+    const o = out.getContext('2d');
+    o.fillStyle = '#fff'; o.fillRect(0, 0, out.width, out.height);
+    o.fillStyle = '#2c3e50'; o.font = '600 18px Segoe UI, sans-serif'; o.fillText('Quantum Eraser WebTool - Experiment simulation', pad, 26);
+    o.font = '14px Segoe UI, sans-serif'; o.fillText(label(), pad, 46);
+    o.drawImage(setup, pad, head);
+    const y2 = head + setup.height + pad;
+    o.drawImage(screen, pad, y2, half, screen.height * scale);
+    o.drawImage(hist, pad * 2 + half, y2, half, hist.height * scale);
+    QE.saveCanvas(out, `eraser-report-${QE.timestamp()}.png`);
+  };
+
+  rebuild(); clearAll();
+  requestAnimationFrame(frame);
+})();
+</script>
+{% endblock %}

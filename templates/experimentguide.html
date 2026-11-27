@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Experiment Guide - Quantum Eraser WebTool{% endblock %}
+{% block content %}
+<article class="card prose">
+  <h1>Experiment Simulation guide</h1>
+  <ol>
+    <li>Start with <strong>1. Double slit only</strong>. Photons are fired continuously; watch the dots build up into fringes. The histogram shows how many photons landed at each position, with the predicted pattern as a dashed line.</li>
+    <li>Choose <strong>2. Add which-path polarisers</strong>. The screen clears and the new pattern has no fringes.</li>
+    <li>Choose <strong>3. Add the eraser</strong> and try the quick-angle buttons: 45° (fringes), 135° (anti-fringes), 0° and 90° (no fringes, one slit only). About half the photons are absorbed by the analyser.</li>
+  </ol>
+  <h2>Other controls</h2>
+  <ul>
+    <li><strong>Photons per second</strong>: slow it right down to see individual photons travel through the set-up, or speed it up to build the pattern quickly.</li>
+    <li><strong>Pause / Fire 1 photon</strong>: pause, then fire single photons by hand.</li>
+    <li><strong>Clear screen</strong>: start counting again. Changing any setting also clears the screen.</li>
+    <li><strong>Save</strong>: save the set-up diagram, the screen, the histogram (image or CSV), or a full report image.</li>
+  </ul>
+  <p><a class="btn" href="/quantum_eraser">Open the Experiment Simulation</a></p>
+</article>
+{% endblock %}

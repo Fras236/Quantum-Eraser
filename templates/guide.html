@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Guide - Quantum Eraser WebTool{% endblock %}
+{% block content %}
+<article class="card prose">
+  <h1>Interface Guide</h1>
+  <p class="lead">Pick the part of the app you want help with.</p>
+  <div class="tiles">
+    <a class="tile" href="/generatorguide"><h3>Pattern Generator guide</h3><p>Sliders, polariser options, readouts and saving.</p></a>
+    <a class="tile" href="/experimentguide"><h3>Experiment Simulation guide</h3><p>Running the photon-by-photon experiment.</p></a>
+    <a class="tile" href="/cameraguide"><h3>Live Camera guide</h3><p>Measuring a real pattern with a webcam.</p></a>
+  </div>
+  <h2>Saving your work</h2>
+  <p>Every graph and image has a <strong>Save</strong> button. In the desktop app a normal "Save as" box opens so you can choose where the file goes. Graph data can also be saved as CSV to open in Excel or Google Sheets.</p>
+  <h2>Keyboard use</h2>
+  <p>Press <kbd>Tab</kbd> to move between controls. Sliders can be adjusted with the arrow keys (hold <kbd>Shift</kbd> or use <kbd>Page Up</kbd>/<kbd>Page Down</kbd> for bigger steps).</p>
+</article>
+{% endblock %}

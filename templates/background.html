@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Background - Quantum Eraser WebTool{% endblock %}
+{% block content %}
+<article class="card prose">
+  <h1>Background</h1>
+
+  <h2>The double slit</h2>
+  <p>When light passes through two narrow slits, the waves from each slit overlap on the screen. Where they arrive in step they add up (bright fringes); where they arrive out of step they cancel (dark fringes). The fringe spacing on the screen is roughly</p>
+  <p class="center"><strong>Δy = λL / d</strong></p>
+  <p>where λ is the wavelength, L the distance to the screen and d the slit separation. Each slit also has its own width a, which spreads the light into a broad "envelope" of width about 2λL / a; the fringes sit inside that envelope.</p>
+
+  <h2>One photon at a time</h2>
+  <p>Turn the laser down so far that only one photon is in the apparatus at once and the pattern still appears, dot by dot. Each photon lands at a single point, but the probability of where it lands follows the interference pattern. In quantum terms, the photon's two possible paths interfere with each other.</p>
+
+  <h2>Which-path information</h2>
+  <p>Put a horizontal polariser over one slit and a vertical polariser over the other. The polarisation of each photon now records which slit it went through. Because the two paths can be told apart, they no longer interfere, and the fringes disappear. It does not matter whether anyone actually looks: if the information is available in principle, the interference is lost.</p>
+
+  <h2>Erasing the information</h2>
+  <p>Now add a third polariser (the <em>analyser</em> or <em>eraser</em>) at 45° just before the screen. It passes half of the horizontal light and half of the vertical light, all leaving with the same 45° polarisation. After it, the photons carry no record of which slit they used, and the fringes come back. With the analyser at 135° the fringes return shifted by half a fringe ("anti-fringes"). Adding the 45° and 135° patterns together gives back the fringe-free pattern, so no information travels backwards in time; the eraser simply picks out a subset of photons whose which-path record has been scrambled.</p>
+
+  <h2>The maths used in this app</h2>
+  <p>For a photon reaching angle θ, with β = πa·sinθ/λ and δ = 2πd·sinθ/λ, the intensity is</p>
+  <p class="center"><strong>I(θ) ∝ (sin β / β)² · [ t₁ + t₂ + 2k·cos δ ]</strong></p>
+  <ul>
+    <li>No polarisers: t₁ = t₂ = k = ½ (full fringes).</li>
+    <li>Which-path polarisers: t₁ = t₂ = ½, k = 0 (no fringes).</li>
+    <li>Eraser at angle φ: t₁ = ½cos²φ, t₂ = ½sin²φ, k = ½cosφ·sinφ. Fringe visibility = |sin 2φ|.</li>
+  </ul>
+</article>
+{% endblock %}

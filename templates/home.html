@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card center">
+  <h1>Quantum Eraser WebTool</h1>
+  <p class="lead">Explore interference, which-path information and the quantum eraser, then compare with your own experiment using a webcam.</p>
+  <div class="tiles" style="text-align:left">
+    <a class="tile" href="/generate"><h3>Pattern Generator</h3><p>Change the slits, wavelength and polarisers and see the diffraction pattern instantly.</p></a>
+    <a class="tile" href="/quantum_eraser"><h3>Experiment Simulation</h3><p>Fire photons one at a time and watch fringes appear, vanish and come back.</p></a>
+    <a class="tile" href="/camera"><h3>Live Camera</h3><p>Measure the brightness of a real interference pattern with your webcam.</p></a>
+    <a class="tile" href="/background"><h3>Background</h3><p>The physics behind the double slit and the quantum eraser.</p></a>
+    <a class="tile" href="/guide"><h3>Guide</h3><p>How to use each part of this app.</p></a>
+    <a class="tile" href="/makerspace"><h3>Makerspace</h3><p>Build your own quantum eraser with a laser pointer and polarising film.</p></a>
+  </div>
+</section>
+{% endblock %}

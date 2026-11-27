@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Camera Guide - Quantum Eraser WebTool{% endblock %}
+{% block content %}
+<article class="card prose">
+  <h1>Live Camera guide</h1>
+  <ol>
+    <li>Press <strong>Start camera</strong> and allow camera access if asked. If you have more than one camera, pick it from the list.</li>
+    <li>Project your laser pattern onto a white card and point the camera at it, or (carefully, at very low power and with a strong neutral-density filter) let the pattern fall directly on a lens-less webcam sensor.</li>
+    <li>Move the <strong>Measured row</strong> slider so the yellow line runs through the middle of the fringes. Increase <strong>Rows averaged</strong> to reduce noise.</li>
+    <li>The graph shows brightness along that line. <strong>Measured visibility</strong> estimates fringe contrast. Compare it with the simulation's predicted visibility.</li>
+    <li>Use <strong>Freeze</strong> to hold a frame, then save a snapshot, the graph, or the data as CSV.</li>
+  </ol>
+  <h2>Tips</h2>
+  <ul>
+    <li>Turn off auto-exposure if your camera software allows it; saturated (flat-topped) fringes give a wrong visibility.</li>
+    <li>Work in a dark room to keep the background low.</li>
+    <li><strong>Safety:</strong> never look into the laser beam or point it at anyone. Use a low-power (Class 2 or below) laser.</li>
+  </ul>
+  <h2>Camera won't start?</h2>
+  <ul>
+    <li><strong>Windows:</strong> Settings → Privacy &amp; security → Camera → allow desktop apps to use the camera.</li>
+    <li><strong>macOS:</strong> System Settings → Privacy &amp; Security → Camera → allow Terminal/Python (or QuantumEraser if using the built app).</li>
+    <li>Close other apps that are using the camera (Teams, Zoom…).</li>
+    <li>As a last resort run <code>python launcher.py --browser</code> to use your normal web browser instead.</li>
+  </ul>
+  <p><a class="btn" href="/camera">Open the Live Camera</a></p>
+</article>
+{% endblock %}

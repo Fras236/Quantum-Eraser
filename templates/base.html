@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Quantum Eraser WebTool{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+{% block head %}{% endblock %}
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site">
+  <span class="brand">⚛ Quantum Eraser WebTool</span>
+  <nav aria-label="Main">
+    <ul class="nav-menu">
+      {% for href, title in nav_items %}
+      <li><a href="{{ href }}"{% if request.path == href %} aria-current="page"{% endif %}>{{ title }}</a></li>
+      {% endfor %}
+    </ul>
+  </nav>
+</header>
+<main id="main">
+{% block content %}{% endblock %}
+</main>
+<script src="{{ url_for('static', filename='js/common.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

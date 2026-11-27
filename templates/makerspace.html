@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Makerspace - Quantum Eraser WebTool{% endblock %}
+{% block content %}
+<article class="card prose">
+  <h1>Makerspace: build a quantum eraser</h1>
+  <p class="lead">A simple table-top version you can build with cheap parts. <em>(Edit <code>templates/makerspace.html</code> to add your own build notes and photos.)</em></p>
+  <h2>You will need</h2>
+  <ul>
+    <li>A low-power laser pointer (Class 2, &lt; 1 mW), red or green</li>
+    <li>A double slit (buy one, or cut two lines close together in foil-covered glass with a craft knife)</li>
+    <li>Linear polarising film (three small pieces)</li>
+    <li>A white card or wall as a screen, plus clamps or blu-tack to hold everything steady</li>
+    <li>Optional: a webcam to measure the pattern with the <a href="/camera">Live Camera</a> page</li>
+  </ul>
+  <h2>Steps</h2>
+  <ol>
+    <li>Shine the laser through the double slit onto the screen 1–2 m away. You should see fringes.</li>
+    <li>Cover one slit with polarising film turned horizontal and the other with film turned vertical. The fringes should fade away.</li>
+    <li>Hold the third piece of film between the slits and the screen, turned to 45°. The fringes come back. Rotate it to 135° and watch them shift.</li>
+  </ol>
+  <p><strong>Safety:</strong> never look into the beam or point the laser at people or animals.</p>
+</article>
+{% endblock %}

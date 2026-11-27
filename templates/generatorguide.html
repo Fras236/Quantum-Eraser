@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Generator Guide - Quantum Eraser WebTool{% endblock %}
+{% block content %}
+<article class="card prose">
+  <h1>Pattern Generator guide</h1>
+  <ol>
+    <li><strong>Wavelength</strong> changes the laser colour. Longer (redder) wavelengths spread the pattern out.</li>
+    <li><strong>Slit width</strong> sets the width of the overall envelope: narrower slits give a wider pattern.</li>
+    <li><strong>Slit separation</strong> sets the fringe spacing: slits further apart give closer fringes.</li>
+    <li><strong>Distance</strong> scales the whole pattern on the screen.</li>
+    <li><strong>Polarisers</strong>: choose none, which-path markers, or markers plus eraser. With the eraser selected, use the <strong>Analyser angle</strong> slider.</li>
+    <li><strong>Display brightness</strong> only changes how the 2D picture looks, not the physics. Tick <em>Scale each pattern to its own peak</em> to compare shapes when the eraser halves the brightness.</li>
+  </ol>
+  <h2>Readouts</h2>
+  <ul>
+    <li><strong>Fringe spacing</strong>: distance between neighbouring bright fringes (λL/d).</li>
+    <li><strong>Central max width</strong>: width of the central envelope between its first zeros (2λL/a).</li>
+    <li><strong>Fringe visibility</strong>: contrast of the fringes, (max − min) / (max + min).</li>
+    <li><strong>Light reaching screen</strong>: compared with no polarisers.</li>
+  </ul>
+  <p>The dashed white line on the graph is the upper envelope, the brightest the fringes could be.</p>
+  <p><a class="btn" href="/generate">Open the Pattern Generator</a></p>
+</article>
+{% endblock %}

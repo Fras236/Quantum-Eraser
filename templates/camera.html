@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Live Camera - Quantum Eraser WebTool{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Live Camera</h1>
+  <p class="lead">Measure a real interference pattern with your webcam. See the <a href="/cameraguide">Camera Guide</a> for tips.</p>
+</div>
+{% include "partials/camera_panel.html" %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/camera.js') }}"></script>{% endblock %}
