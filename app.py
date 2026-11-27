@@ -4,10 +4,6 @@ app.py - Flask template server for the Quantum Eraser WebTool.
 All simulations run in the browser (JavaScript), so this server only
 serves pages and static files. No numpy / matplotlib / plotly needed.
 
-NOTE: this file used to be called "flask.py". A file with that name hides
-the real Flask package ("from flask import Flask" imports the file itself)
-and crashes on start-up, so it has been renamed to app.py.
-
 Run it on its own in a normal browser (handy for development):
     python app.py
 Or run the desktop app:
@@ -63,7 +59,12 @@ def create_app() -> Flask:
     @app.context_processor
     def inject_nav():
         nav = [("/" if slug == "home" else f"/{slug}", title) for slug, (_, title) in PAGES.items()]
-        return {"nav_items": nav}
+        return {
+            "nav_items": nav,
+            # Set by build_site.py when making the GitHub Pages website.
+            "is_website": app.config.get("IS_WEBSITE", False),
+            "repo_url": app.config.get("REPO_URL", ""),
+        }
 
     @app.route("/favicon.ico")
     def favicon():

@@ -9,9 +9,11 @@ An offline desktop app for exploring the double slit and the quantum eraser:
 
 Everything runs locally. No internet is needed after the first-time install.
 
+> **Putting it online?** See **[SETUP_GITHUB.md](SETUP_GITHUB.md)**. GitHub will host it as a website and build the Windows/Mac downloads for you automatically.
+
 ---
 
-## ▶ Run it (easiest)
+## Run it (easiest)
 
 You need **Python 3.9 or newer** ([python.org/downloads](https://www.python.org/downloads/)).
 On Windows, tick **"Add python.exe to PATH"** during install.
@@ -38,7 +40,7 @@ python app.py               # or: plain browser at http://127.0.0.1:5000
 
 ---
 
-## 📦 Build a standalone app (no Python needed for the people you share it with)
+## Build a standalone app (no Python needed for the people you share it with)
 
 | System  | Do this | Result |
 |---------|---------|--------|
@@ -52,17 +54,19 @@ On Windows the desktop window uses Microsoft Edge WebView2, which is already ins
 
 ---
 
-## 📁 Project layout
+## Project layout
 
 ```
 QuantumEraser/
 ├── launcher.py              desktop entry point (local server + native window)
-├── app.py                   Flask page server (was "flask.py", see note below)
+├── app.py                   Flask page server
 ├── requirements.txt         Flask, pywebview
 ├── requirements-build.txt   + PyInstaller
 ├── quantum_eraser.spec      PyInstaller build recipe
 ├── run_windows.bat / run_mac.command / run_mac_linux.sh
 ├── build_windows.bat / build_mac_linux.sh
+├── build_site.py            makes the static website (used by GitHub Pages)
+├── .github/workflows/       GitHub jobs: publish website + build downloads
 ├── static/
 │   ├── css/style.css        shared look
 │   └── js/common.js         physics model, plotting, saving
@@ -83,9 +87,8 @@ QuantumEraser/
 
 ---
 
-## ⚠ Notes and troubleshooting
+## Notes and troubleshooting
 
-- **Why `app.py` and not `flask.py`?** A file named `flask.py` hides the real Flask package, so `from flask import Flask` imports the file itself and the app crashes. The server is the same, just renamed.
 - **Camera won't start:** allow camera access for desktop apps in Windows Settings → Privacy → Camera, or macOS System Settings → Privacy & Security → Camera. Close other apps using the camera. See the in-app *Camera Guide*.
 - **Linux:** the run script installs the Qt version of pywebview from pip. If that fails, the app opens in your browser instead.
 - **Debugging:** `python launcher.py --debug` opens the window with developer tools. For a built app, set `console=True` in `quantum_eraser.spec` and rebuild to see error messages.

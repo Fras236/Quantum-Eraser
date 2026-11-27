@@ -12,4 +12,23 @@
     <a class="tile" href="/makerspace"><h3>Makerspace</h3><p>Build your own quantum eraser with a laser pointer and polarising film.</p></a>
   </div>
 </section>
+
+{% if is_website %}
+<section class="card" aria-labelledby="dl-h" id="download">
+  <h2 id="dl-h">Download the desktop app</h2>
+  <p>Everything on this website works in your browser with nothing to install. If you'd rather have an offline app, download it here:</p>
+  {% if repo_url %}
+  <p>
+    <a class="btn big" href="{{ repo_url }}/releases/latest/download/QuantumEraser-Windows.zip">⬇ Windows</a>
+    <a class="btn big" href="{{ repo_url }}/releases/latest/download/QuantumEraser-macOS.zip">⬇ macOS</a>
+    <a class="btn big secondary" href="{{ repo_url }}/releases/latest">All downloads &amp; source code</a>
+  </p>
+  {% endif %}
+  <ul class="hint" style="font-size:.92rem">
+    <li><strong>Windows:</strong> unzip, open the <code>QuantumEraser</code> folder and double-click <code>QuantumEraser.exe</code>. If you see "Windows protected your PC", click <em>More info → Run anyway</em> (the app isn't code-signed).</li>
+    <li><strong>macOS:</strong> unzip, then right-click <code>QuantumEraser.app</code> → <em>Open</em> → <em>Open</em> the first time (the app isn't notarised by Apple).</li>
+    <li><strong>Linux / other:</strong> download the source code and run <code>./run_mac_linux.sh</code>.</li>
+  </ul>
+</section>
+{% endif %}
 {% endblock %}
